@@ -51,7 +51,7 @@ The dedicated signing key stays encrypted in a private local GnuPG home, with na
 {"gnupgHome":"/absolute/private/gnupg-home","fingerprint":"EA28F95D027702877D25A1561162D8DB633F745C"}
 ```
 
-Protect that file with mode 0600 and the GnuPG home with mode 0700. Package builds and CI do not create production signing keys. A key rotation requires an explicitly reviewed public key/fingerprint update and corresponding client keyring update.
+Protect that file with mode 0600 and the GnuPG home with mode 0700. Package builds and CI do not create production signing keys. A key rotation requires an explicitly reviewed public key/fingerprint update and corresponding client keyring update. The current signing key itself expires on **27 October 2028**; this is separate from metadata validity.
 
 Build all four matching `.deb` files, then prepare a new signed snapshot:
 
@@ -66,6 +66,6 @@ python3 Scripts/prepare-apt-release.py \
 
 This verifies the full package matrix and protected signing identity, signs `Release` and `InRelease`, checks the signatures and all hashes, and produces release assets under the chosen directory. It does not publish anything or install packages. Publish the reviewed source tag and those assets as a GitHub release. The Pages workflow downloads `apt-site.tar.gz` and `SHA256SUMS`, verifies them against the public key pinned in source, and deploys a complete site snapshot. Package bytes and private signing material stay out of Git history.
 
-Metadata expires after **90 days**. Publish a fresh signed snapshot before expiry. If no package version changes, use a new dated snapshot release/tag with the same package bytes; do not overwrite an already-published `.deb` version. The Pages workflow selects the newest published release containing a signed snapshot, including such metadata-only releases. Expired metadata fails closed. Direct release downloads remain available.
+New repository snapshots omit `Valid-Until`, so APT metadata has no scheduled expiry. No scheduled Release-metadata refresh is needed. Publishing a normal signed application release updates the repository feed; no client source or authentication setting changes are needed. For a repository-only change, publish a new dated snapshot release/tag with the same package bytes. Do not overwrite an already-published `.deb` version. The Pages workflow selects the newest published release containing a signed snapshot. Direct release downloads remain available.
 
 `Scripts/apt-repository.py` also accepts one complete previous four-package version through `--previous-package`, for bounded retention. Indexes use SHA-256 by-hash addressing. The complete site is limited to 900 MiB. The test suite verifies signatures, complete architectures/variants, tamper rejection, version ordering, and real APT candidate/download behavior in temporary state directories.

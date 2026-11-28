@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Signed-repository tests with disposable fixture keys and isolated APT state."""
 import getpass
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 import importlib.util
 import io
 import os
@@ -58,6 +60,36 @@ class RepositoryTests(unittest.TestCase):
     def build(self):
         path=self.destination();apt.build(path,self.packages,self.fpr,gpg=self.gpg);return path
 
+    def set_dates(self,site,date,valid_until=None):
+        dist=site/'dists/stable';release=dist/'Release'
+        lines=[line for line in release.read_text().splitlines() if not line.startswith(('Date:', 'Valid-Until:'))]
+        lines.insert(0,'Date: '+date)
+        if valid_until is not None:lines.insert(1,'Valid-Until: '+valid_until)
+        release.write_text('\n'.join(lines)+'\n')
+        for option,name in (('--clearsign','InRelease'),('--detach-sign','Release.gpg')):
+            apt.command([self.gpg,'--batch','--yes','--local-user',self.fpr,'--digest-algo','SHA256',option,
+                         '--output',dist/name,release])
+
+    def test_repository_validity_dates(self):
+        site=self.build();now=datetime.now(timezone.utc).replace(microsecond=0)
+        fmt=lambda value:format_datetime(value,usegmt=True)
+        self.assertIsNone(apt.verify(site,site/apt.PUBLIC_KEY,self.fpr,gpg=self.gpg)['validUntil'])
+        self.assertNotIn('Valid-Until:',(site/'dists/stable/Release').read_text())
+        self.set_dates(site,fmt(now-timedelta(days=100)))
+        self.assertIsNone(apt.verify(site,site/apt.PUBLIC_KEY,self.fpr,gpg=self.gpg)['validUntil'])
+        expiry=fmt(now+timedelta(days=1))
+        self.set_dates(site,fmt(now),expiry)
+        self.assertEqual(apt.verify(site,site/apt.PUBLIC_KEY,self.fpr,gpg=self.gpg)['validUntil'],expiry)
+        cases=[(fmt(now-timedelta(days=91)),fmt(now-timedelta(days=1))),
+               (fmt(now+timedelta(hours=1)),None),('not a date',None),
+               (now.strftime('%a, %d %b %Y %H:%M:%S'),None),
+               (fmt(now+timedelta(minutes=2)),fmt(now+timedelta(minutes=1))),
+               (fmt(now),'not a date'),(fmt(now),'')]
+        for date,expiry in cases:
+            with self.subTest(date=date,expiry=expiry):
+                self.set_dates(site,date,expiry)
+                with self.assertRaises(ValueError):apt.verify(site,site/apt.PUBLIC_KEY,self.fpr,gpg=self.gpg)
+
     def test_complete_signed_four_package_repository(self):
         root=self.build();receipt=apt.verify(root,root/apt.PUBLIC_KEY,self.fpr,gpg=self.gpg)
         self.assertEqual(len(receipt['packages']),4)
@@ -107,6 +139,7 @@ class RepositoryTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('apt-get') and shutil.which('apt-cache'),'Native Linux APT verification')
     def test_real_apt_candidates_downloads_conflicts_and_rejection(self):
         site=self.build()
+        self.set_dates(site,format_datetime(datetime.now(timezone.utc)-timedelta(days=100),usegmt=True))
         for arch in apt.ARCHITECTURES:
             root=Path(tempfile.mkdtemp(dir=self.root))
             for child in ['state/lists/partial','cache/archives/partial','etc','downloads']:(root/child).mkdir(parents=True)

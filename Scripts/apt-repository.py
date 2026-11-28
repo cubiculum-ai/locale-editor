@@ -211,9 +211,19 @@ def verify(site, public_key, trusted, gpg='gpg'):
     check(fields.get('Architectures') == 'amd64 arm64' and fields.get('Components') == 'main' and fields.get('Acquire-By-Hash') == 'yes',
           'Unexpected repository layout')
     now = datetime.now(timezone.utc)
-    issued, expires = parsedate_to_datetime(fields['Date']), parsedate_to_datetime(fields['Valid-Until'])
-    check(issued <= now + timedelta(minutes=5) and now < expires <= issued + timedelta(days=90, seconds=1),
-          'Expired or invalid repository validity interval')
+    def release_date(name):
+        try:
+            value = parsedate_to_datetime(fields[name])
+            check(value.tzinfo is not None and value.utcoffset() is not None, 'Invalid repository ' + name)
+            return value
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise ValueError('Invalid repository ' + name) from None
+    issued = release_date('Date')
+    check(issued <= now + timedelta(minutes=5), 'Invalid future repository Date')
+    if 'Valid-Until' in fields:
+        expires = release_date('Valid-Until')
+        check(issued < expires and now < expires <= issued + timedelta(days=90, seconds=1),
+              'Expired or invalid repository validity interval')
     expected = {f'main/binary-{arch}/Packages{suffix}' for arch in ARCHITECTURES for suffix in ('', '.xz')}
     indexed = set()
     for line in fields['SHA256'].splitlines():
@@ -245,7 +255,7 @@ def verify(site, public_key, trusted, gpg='gpg'):
     size = sum(path.stat().st_size for path in root.rglob('*') if path.is_file())
     check(size < SITE_LIMIT, 'Repository exceeds Pages budget')
     return {'profile': 'locale-editor.apt.v1', 'fingerprint': trusted, 'suite': SUITE,
-            'validUntil': fields['Valid-Until'], 'packages': inventory, 'bytes': size}
+            'validUntil': fields.get('Valid-Until'), 'packages': inventory, 'bytes': size}
 
 
 def build(site, packages, trusted, previous=(), gpg='gpg'):
@@ -293,8 +303,7 @@ def build(site, packages, trusted, previous=(), gpg='gpg'):
     release = ['Origin: Linux Locale Editor', 'Label: Linux Locale Editor', f'Suite: {SUITE}', f'Codename: {SUITE}',
                'Architectures: amd64 arm64', 'Components: main', 'Acquire-By-Hash: yes',
                'Description: Native GTK and terminal locale editor for current Kali Linux',
-               'Date: ' + format_datetime(now, usegmt=True),
-               'Valid-Until: ' + format_datetime(now + timedelta(days=90), usegmt=True), 'SHA256:']
+               'Date: ' + format_datetime(now, usegmt=True), 'SHA256:']
     release += [f' {digest(path)} {path.stat().st_size} {path.relative_to(dist).as_posix()}' for path in indexes]
     (dist / 'Release').write_text('\n'.join(release) + '\n')
     for option, name in (('--clearsign', 'InRelease'), ('--detach-sign', 'Release.gpg')):

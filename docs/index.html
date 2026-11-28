@@ -27,5 +27,11 @@ sudo apt install locale-editor-gui
 # For a headless machine instead:
 # sudo apt install locale-editor-tui</pre>
 <h2>Use and update</h2><p><code>locale-editor</code> launches the GUI in the GUI edition. <code>locale-editor-tui</code> launches the terminal interface. System-wide locale installation uses polkit administrator authentication; personal installation needs no administrator privileges.</p><p>Update normally with <code>sudo apt update</code> and <code>sudo apt upgrade</code>. Installing these packages does not change your default locale.</p>
-<p>Repository metadata is signed and does not expire on a schedule. No scheduled metadata refresh or client setting change is needed; normal signed application releases update the repository feed. Signature and package-hash verification remain enabled. Never use <code>trusted=yes</code> or disable authentication checks.</p>
+<h2>Refresh the archive key once</h2><p>The published signing key and repository metadata have no scheduled expiration. If you installed the earlier expiring key in <code>/etc/apt/keyrings/locale-editor-archive-keyring.asc</code>, refresh that file once with the current published key. <code>apt update</code> does not refresh a manually installed keyring file. Download the key, confirm the fingerprint shown above, then replace the installed file and update APT:</p>
+<pre>curl --fail --location --output locale-editor-archive-keyring.asc \
+  https://cubiculum-ai.github.io/locale-editor/apt/locale-editor-archive-keyring.asc
+gpg --show-keys --fingerprint locale-editor-archive-keyring.asc
+sudo install -m 0644 locale-editor-archive-keyring.asc /etc/apt/keyrings/locale-editor-archive-keyring.asc
+sudo apt update</pre>
+<p>No scheduled metadata refresh or client setting change is needed; normal signed application releases update the repository feed. Signature and package-hash verification remain enabled. Never use <code>trusted=yes</code> or disable authentication checks.</p>
 <footer>MIT-licensed application. Third-party components retain their own notices. <a href="LICENSE.txt">License</a>.</footer></body></html>

@@ -43,6 +43,18 @@ APT chooses the host architecture. Use `locale-editor` for the GUI in the GUI ed
 
 Only this archive key is trusted for this source. Do not use `trusted=yes`, `apt-key`, or disable signature/expiry checks.
 
+## Refresh the archive key once
+
+The published signing key and repository metadata have no scheduled expiration. If you installed the earlier expiring key in `/etc/apt/keyrings/locale-editor-archive-keyring.asc`, refresh that file once with the current published key. `apt update` does not refresh a manually installed keyring file. Download the key, confirm the fingerprint above, then replace the installed file and update APT:
+
+```sh
+curl --fail --location --output locale-editor-archive-keyring.asc \
+  https://cubiculum-ai.github.io/locale-editor/apt/locale-editor-archive-keyring.asc
+gpg --show-keys --fingerprint locale-editor-archive-keyring.asc
+sudo install -m 0644 locale-editor-archive-keyring.asc /etc/apt/keyrings/locale-editor-archive-keyring.asc
+sudo apt update
+```
+
 ## Release maintenance
 
 The dedicated signing key stays encrypted in a private local GnuPG home, with native pinentry/Keychain support. Only its public export and fingerprint belong in Git. The local signing configuration lives outside the checkout at `~/.config/locale-editor-release/apt-signing.json`:
@@ -51,7 +63,7 @@ The dedicated signing key stays encrypted in a private local GnuPG home, with na
 {"gnupgHome":"/absolute/private/gnupg-home","fingerprint":"EA28F95D027702877D25A1561162D8DB633F745C"}
 ```
 
-Protect that file with mode 0600 and the GnuPG home with mode 0700. Package builds and CI do not create production signing keys. A key rotation requires an explicitly reviewed public key/fingerprint update and corresponding client keyring update. The current signing key itself expires on **27 October 2028**; this is separate from metadata validity.
+Protect that file with mode 0600 and the GnuPG home with mode 0700. Package builds and CI do not create production signing keys. A key rotation requires an explicitly reviewed public key/fingerprint update and corresponding client keyring update. The published signing key and repository metadata have no scheduled expiration.
 
 Build all four matching `.deb` files, then prepare a new signed snapshot:
 
